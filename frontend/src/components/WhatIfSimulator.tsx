@@ -21,6 +21,14 @@ function changedFields(result: WhatIfSimulationResponse) {
   return (Object.keys(FIELD_LABELS) as (keyof ScenarioValues)[]).filter((key) => result.original_values[key] !== result.simulated_values[key])
 }
 
+type ImpactTone = 'positive' | 'negative' | 'neutral'
+
+function impactTone(probabilityDifference: number): ImpactTone {
+  if (probabilityDifference < 0) return 'positive'
+  if (probabilityDifference > 0) return 'negative'
+  return 'neutral'
+}
+
 type Props = { analysis: Module4RecommendationResponse; uploadId: string; onResult?: (result: WhatIfSimulationResponse | null) => void }
 
 export function WhatIfSimulator({ analysis, uploadId, onResult }: Props) {
@@ -66,6 +74,7 @@ export function WhatIfSimulator({ analysis, uploadId, onResult }: Props) {
     ? (result.simulated_turnover_probability - result.original_turnover_probability) / result.original_turnover_probability * 100
     : null
   const changes = result ? changedFields(result) : []
+  const resultImpactTone = result ? impactTone(result.probability_difference) : 'neutral'
 
   return <section className="what-if-policy-simulator" aria-labelledby="what-if-heading">
     <header className="module4-section-banner what-if-banner">
@@ -102,14 +111,14 @@ export function WhatIfSimulator({ analysis, uploadId, onResult }: Props) {
     {result && <div className="simulator-output" aria-live="polite">
       <div className="before-after-flow">
         <article className="scenario-probability-card before"><span>Before</span><p>Current synthetic-model probability</p><strong>{(result.original_turnover_probability * 100).toFixed(2)}%</strong><small>{result.original_recommendations.length} recommendation{result.original_recommendations.length === 1 ? '' : 's'}</small></article>
-        <div className="scenario-arrow" aria-hidden="true"><span>→</span><small>Scenario</small></div>
+        <div className="scenario-arrow neutral" aria-hidden="true"><span>→</span><small>Scenario</small></div>
         <article className="scenario-probability-card after"><span>After</span><p>Simulated synthetic-model probability</p><strong>{(result.simulated_turnover_probability * 100).toFixed(2)}%</strong><small>{result.simulated_recommendations.length} recommendation{result.simulated_recommendations.length === 1 ? '' : 's'}</small></article>
-        <article className="scenario-impact-card"><span>Impact</span><div><strong>{result.probability_difference > 0 ? '+' : ''}{result.probability_difference.toFixed(4)}</strong><small>percentage-point difference</small></div>{relativeChange !== null && <div><strong>{relativeChange > 0 ? '+' : ''}{relativeChange.toFixed(2)}%</strong><small>relative probability change</small></div>}</article>
+        <article className={`scenario-impact-card ${resultImpactTone}`}><span>Impact</span><div><strong>{result.probability_difference > 0 ? '+' : ''}{result.probability_difference.toFixed(4)}</strong><small>percentage-point difference</small></div>{relativeChange !== null && <div><strong>{relativeChange > 0 ? '+' : ''}{relativeChange.toFixed(2)}%</strong><small>relative probability change</small></div>}</article>
       </div>
 
       <div className="scenario-change-summary">
         <section><h3>What changed</h3>{changes.length === 0 ? <p>No changed field was reported.</p> : <ul>{changes.map((key) => <li key={key}><strong>{FIELD_LABELS[key]}</strong><span>{formatValue(key, result.original_values[key])} → {formatValue(key, result.simulated_values[key])}</span></li>)}</ul>}</section>
-        <section><h3>Recommendation comparison</h3><div className="comparison-grid"><RecommendationSummary title="Before" recommendations={result.original_recommendations} /><RecommendationSummary title="After" recommendations={result.simulated_recommendations} /></div></section>
+        <section><h3>Recommendation comparison</h3><div className="comparison-grid"><RecommendationSummary title="Before" tone="before" recommendations={result.original_recommendations} /><RecommendationSummary title="After" tone="after" recommendations={result.simulated_recommendations} /></div></section>
       </div>
 
       {result.removed_risk_factors.length > 0 && <p className="removed-factor-note"><strong>Factors no longer applicable under prototype rules:</strong> {result.removed_risk_factors.map(displayName).join(', ')}</p>}
@@ -118,6 +127,6 @@ export function WhatIfSimulator({ analysis, uploadId, onResult }: Props) {
   </section>
 }
 
-function RecommendationSummary({ title, recommendations }: { title: string; recommendations: WhatIfSimulationResponse['original_recommendations'] }) {
-  return <div className="comparison-card"><h4>{title}</h4>{recommendations.length === 0 ? <p>No major actionable recommendation identified.</p> : <ol>{recommendations.map((item) => <li key={item.recommendation_id}><span>{item.title}</span><strong>{item.priority_score.toFixed(1)} · {item.priority_level}</strong></li>)}</ol>}</div>
+function RecommendationSummary({ title, tone, recommendations }: { title: string; tone: 'before' | 'after'; recommendations: WhatIfSimulationResponse['original_recommendations'] }) {
+  return <div className={`comparison-card ${tone}`}><h4>{title}</h4>{recommendations.length === 0 ? <p>No major actionable recommendation identified.</p> : <ol>{recommendations.map((item) => <li key={item.recommendation_id}><span>{item.title}</span><strong>{item.priority_score.toFixed(1)} · {item.priority_level}</strong></li>)}</ol>}</div>
 }
